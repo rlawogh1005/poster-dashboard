@@ -1,7 +1,8 @@
 import sys
+import tempfile
 
-from poster_dashboard.dashboard.render import DashboardOptions, TextRenderer
-from poster_dashboard.dashboard.summary import SummaryBuilder
+from poster_dashboard.dashboard.render import CompactRenderer, DashboardOptions, TextRenderer, export_report
+from poster_dashboard.dashboard.summary import OperationsDesk, SummaryBuilder
 from poster_dashboard.feedback.review import Review, ReviewBook
 from poster_dashboard.feedback.scoring import ScoreCard
 from poster_dashboard.posters.board import PosterBoard
@@ -118,6 +119,33 @@ def print_traffic(board, schedule, visit_log, hour):
         print(f"  {board.find(number).label()}: 방문 {count}회({people}명), 오래 머문 방문 {engaged}회")
 
 
+def run_desk(desk):
+    desk.open_doors()
+    for visitor, role in (("방문자0", "일반"), ("방문자1", "일반"), ("김하늘", "발표")):
+        desk.issue_badge(visitor, role)
+        desk.issue_wifi(visitor)
+    desk.order_meal("방문자0", "도시락")
+    desk.order_meal("김하늘", "채식")
+    desk.cancel_meal("방문자0")
+    desk.assign_parking("방문자1", "A")
+    desk.assign_parking("김하늘", "A")
+    desk.release_parking("방문자1")
+    desk.report_lost("우산", "입구")
+    desk.report_lost("충전기", "2줄 1칸")
+    desk.return_lost("우산")
+    desk.add_volunteer("오지호", "오전")
+    desk.log_incident("3번 포스터 조명 꺼짐", 11)
+    desk.announce("오후 세션은 13시에 시작합니다")
+    desk.revoke_badge("방문자1")
+    print(desk.status_line())
+    print(f"  일반 명찰 {desk.badge_count('일반')} · 채식 {desk.meal_count('채식')} · A 구역 {desk.parking_count('A')}")
+    print(f"  오전 봉사자 {', '.join(desk.volunteers_for('오전'))} · 11시 이후 사고 {len(desk.incidents_since(11))}건")
+    print(f"  1번 포스터: {desk.poster_location(1)}, {desk.crowd_level(1)}")
+    for text in desk.latest_announcements(2):
+        print("  안내: " + text)
+    desk.close_doors()
+
+
 def main():
     board = build_board()
     schedule = build_schedule()
@@ -131,6 +159,9 @@ def main():
     print_winners(board, schedule, score_card)
     print_traffic(board, schedule, visit_log, 10)
     print("심사자:", ", ".join(review_book.reviewers()))
+    print(CompactRenderer(build_options([])).render(summary))
+    print("내보낸 파일:", export_report(summary, "markdown", tempfile.gettempdir() + "/poster-report").name)
+    run_desk(OperationsDesk(board, schedule, visit_log))
     print("'지표' 검색:", ", ".join(poster.label() for poster in board.search("지표")))
 
 

@@ -1,3 +1,6 @@
+from pathlib import Path
+
+
 class DashboardOptions:
     def __init__(self):
         self.title = "포스터 세션 현황"
@@ -66,3 +69,78 @@ class TextRenderer:
                     lines.append("  - " + note)
         lines.append(self.rule())
         return "\n".join(lines)
+
+
+class CompactRenderer(TextRenderer):
+    def header(self, totals):
+        return [f"{self.options.title}: 포스터 {totals['posters']} · 방문 {totals['visits']}"]
+
+    def table(self, title, rows):
+        raise NotImplementedError("한 줄 화면에는 표를 그리지 않는다")
+
+    def render(self, summary):
+        return "\n".join(self.header(summary.totals()))
+
+
+def extension_of(kind):
+    if kind == "csv":
+        return ".csv"
+    elif kind == "markdown":
+        return ".md"
+    elif kind == "html":
+        return ".html"
+    else:
+        return ".txt"
+
+
+def export_report(summary, kind, path):
+    totals = summary.totals()
+    lines = []
+    if kind == "csv":
+        lines.append("구분,이름,포스터,방문")
+        for track, count, visits in summary.track_rows():
+            if "," in track:
+                track = '"' + track + '"'
+            lines.append(f"트랙,{track},{count},{visits}")
+        for name, count, visits in summary.session_rows():
+            if "," in name:
+                name = '"' + name + '"'
+            lines.append(f"세션,{name},{count},{visits}")
+        lines.append(f"합계,,{totals['posters']},{totals['visits']}")
+    elif kind == "markdown":
+        lines.append("| 구분 | 이름 | 포스터 | 방문 |")
+        lines.append("| --- | --- | --- | --- |")
+        for track, count, visits in summary.track_rows():
+            if visits == 0:
+                lines.append(f"| 트랙 | {track} | {count} | - |")
+            else:
+                lines.append(f"| 트랙 | {track} | {count} | {visits} |")
+        for name, count, visits in summary.session_rows():
+            if visits == 0:
+                lines.append(f"| 세션 | {name} | {count} | - |")
+            else:
+                lines.append(f"| 세션 | {name} | {count} | {visits} |")
+        lines.append(f"| 합계 | | {totals['posters']} | {totals['visits']} |")
+    elif kind == "html":
+        lines.append("<table>")
+        lines.append("<tr><th>구분</th><th>이름</th><th>포스터</th><th>방문</th></tr>")
+        for track, count, visits in summary.track_rows():
+            if visits == 0:
+                lines.append(f'<tr class="empty"><td>트랙</td><td>{track}</td><td>{count}</td><td>0</td></tr>')
+            else:
+                lines.append(f"<tr><td>트랙</td><td>{track}</td><td>{count}</td><td>{visits}</td></tr>")
+        for name, count, visits in summary.session_rows():
+            if visits == 0:
+                lines.append(f'<tr class="empty"><td>세션</td><td>{name}</td><td>{count}</td><td>0</td></tr>')
+            else:
+                lines.append(f"<tr><td>세션</td><td>{name}</td><td>{count}</td><td>{visits}</td></tr>")
+        lines.append("</table>")
+    else:
+        for track, count, visits in summary.track_rows():
+            lines.append(f"{track} {count} {visits}")
+        for name, count, visits in summary.session_rows():
+            lines.append(f"{name} {count} {visits}")
+    target = Path(path + extension_of(kind))
+    handle = target.open("w", encoding="utf-8")
+    handle.write("\n".join(lines))
+    return target
